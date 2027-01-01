@@ -80,8 +80,8 @@ async def checkout(req: CheckoutRequest) -> CheckoutResponse:
         # 1. Reserve stock + collect prices.
         order_items: list[OrderItem] = []
         for item in req.items:
-            product = inventory.get_price(item.sku)
-            inventory.reserve(item.sku, item.quantity)
+            product = await inventory.get_price(item.sku)
+            await inventory.reserve(item.sku, item.quantity)
             order_items.append(
                 OrderItem(
                     sku=item.sku,
@@ -93,12 +93,12 @@ async def checkout(req: CheckoutRequest) -> CheckoutResponse:
         subtotal = sum(i.unit_price_cents * i.quantity for i in order_items)
 
         # 2. Shipping quote.
-        quote = shipping.quote(req.shipping_address, req.items)
+        quote = await shipping.quote(req.shipping_address, req.items)
         shipping_cents = quote["shipping_cents"]
 
         # 3. Charge the customer.
         total = subtotal + shipping_cents
-        payment = payments.charge(
+        payment = await payments.charge(
             amount_cents=total,
             customer_email=str(req.customer_email),
             order_id="",  # filled in after we create the order
@@ -117,7 +117,7 @@ async def checkout(req: CheckoutRequest) -> CheckoutResponse:
 
         # 5. Confirm stock (decrement actual stock now that payment succeeded).
         for item in req.items:
-            inventory.confirm(item.sku, item.quantity)
+            await inventory.confirm(item.sku, item.quantity)
 
         # 6. Persist.
         pool = get_pool()
